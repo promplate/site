@@ -4,6 +4,7 @@
   import { explain } from "$lib/examples/explain";
   import { renderMarkdown } from "$lib/markdown";
   import { onMount } from "svelte";
+  import { toast } from "svelte-sonner";
   import { cubicIn, cubicOut } from "svelte/easing";
   import { scale } from "svelte/transition";
 
@@ -13,15 +14,29 @@
 
   let html = "";
 
-  async function runExplain({ traceback, code }: Error) {
+  async function runExplain({ traceback, code }: Error, signal: AbortSignal) {
     let output = "";
-    for await (const delta of explain(traceback, code)) {
-      output += delta;
-      html = await renderMarkdown(output, ["python"]);
+    try {
+      for await (const delta of explain(traceback, code, signal)) {
+        if (signal.aborted)
+          break;
+        output += delta;
+        const nextHtml = await renderMarkdown(output, ["python"]);
+        if (!signal.aborted)
+          html = nextHtml;
+      }
+    }
+    catch (error) {
+      if (!signal.aborted)
+        toast.error(String(error));
     }
   }
 
-  onMount(() => errorInfo && runExplain(errorInfo));
+  onMount(() => {
+    const controller = new AbortController();
+    errorInfo && runExplain(errorInfo, controller.signal);
+    return () => controller.abort();
+  });
 
   let ref: HTMLDivElement;
 </script>
@@ -35,7 +50,7 @@
           error explainer
         </div>
       </div>
-      <button class="rounded-md bg-transparent p-1.5 text-white/80 transition-colors hover:(bg-red-3/10 text-red-3/80)" on:click={() => (errorInfo = undefined)}>
+      <button aria-label="Close error explanation" class="rounded-md bg-transparent p-1.5 text-white/80 transition-colors hover:(bg-red-3/10 text-red-3/80)" on:click={() => (errorInfo = undefined)}>
         <div class="i-material-symbols-close-rounded" />
       </button>
     </div>

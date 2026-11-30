@@ -1,12 +1,11 @@
 <script lang="ts">
-  import * as env from "$env/static/public";
+  import { streamText } from "@xsai/stream-text";
+  import * as env from "$app/env/public";
   import CodeBlock from "$lib/components/CodeBlock.svelte";
+  import HighlightedTextarea from "$lib/components/HighlightedTextarea.svelte";
   import beautify from "json-beautify";
-  import { OpenAI } from "openai";
   import { parse } from "partial-json";
   import { onMount } from "svelte";
-
-  const openai = new OpenAI({ apiKey: env.PUBLIC_OPENAI_API_KEY ?? "", baseURL: env.PUBLIC_OPENAI_BASE_URL, dangerouslyAllowBrowser: true });
 
   let running = false;
   let loading = true;
@@ -33,35 +32,35 @@
     running = true;
     loading = true;
 
-    const res = await openai.chat.completions.create({
+    const res = streamText({
       model: "gpt-4.1-nano",
       messages: [
         { role: "system", content: "your answer should be a valid JSON string, with no code block. Just the JSON, without anything else." },
         { role: "user", content: "I am learning JSON. Please give me a complex nested JSON example containing short strings, arrays, objects, NaN, Infinity, booleans, null, scientific notation floats and a few emojis represented by unicode chars. Note that you should beautify your JSON response. 出现的所有字符串都用中文。" },
       ],
       temperature: 1.1,
-      stream: true,
+      apiKey: env.PUBLIC_OPENAI_API_KEY ?? "",
+      baseURL: env.PUBLIC_OPENAI_BASE_URL ?? "https://api.openai.com/v1",
     });
-
-    loading = false;
-    json_string = "";
-
+    let rawOutput = "";
     try {
-      for await (const chunk of res) {
-        const delta = chunk.choices[0].delta.content ?? "";
-        if (delta)
-          json_string += delta;
+      for await (const delta of res.textStream) {
+        loading = false;
+        rawOutput += delta;
+        json_string = rawOutput;
       }
     }
     catch (e) {
-      json_string = String(e);
+      json_string = (e as Error).message;
     }
+    loading = false;
     running = false;
   }
 
+  $: pure_json = json_string.substring(json_string.indexOf("{")).replace(/\n`+$/g, "");
+
   const show = (json_string: string) => {
     try {
-      json_string = json_string.substring(json_string.indexOf("{"));
       return beautify(parse(json_string), reviver, 3, 40).replaceAll(String(nanPlaceholder), "NaN").replaceAll(String(infPlaceholder), "Infinity").replaceAll(String(_infPlaceholder), "-Infinity");
     }
     catch {
@@ -80,7 +79,7 @@
         <div>LLM 流式输出的 JSON</div>
       </div>
       <div class:op-50={loading} class="flex flex-col transition-opacity lg:h-[calc(100vh-18.5rem)]">
-        <CodeBlock collapse lang="json" code={json_string} />
+        <HighlightedTextarea bind:value={pure_json} ariaLabel="Raw partial JSON editor" lang="json" />
       </div>
     </div>
     <div class="w-[calc(100vw-4rem)] 2xl:w-xl lg:w-md md:w-xl sm:w-lg xl:w-lg">
@@ -89,7 +88,7 @@
         <div>解析后的合法 JSON</div>
       </div>
       <div class:op-50={loading} class="flex flex-col transition-opacity lg:h-[calc(100vh-18.5rem)] [&>section]:(b-2 b-white/70)">
-        <CodeBlock collapse lang="json" code={show(json_string)} />
+        <CodeBlock collapse lang="json" code={show(pure_json)} />
       </div>
     </div>
   </div>

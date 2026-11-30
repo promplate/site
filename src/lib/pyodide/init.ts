@@ -2,12 +2,13 @@ import type { ClientOptions } from "openai";
 
 import { pyodideReady } from "../stores";
 import { getEnv } from "../utils/env";
-import * as env from "$env/static/public";
+import * as env from "$app/env/public";
 import { cacheSingleton } from "$lib/utils/cache";
 import { withToast } from "$lib/utils/toast";
+import { version } from "pyodide/package.json";
 import { toast } from "svelte-sonner";
 
-const indexURL = typeof window === "undefined" ? undefined : (process.env.NODE_ENV === "production" && env.PUBLIC_PYODIDE_INDEX_URL) || "/pyodide/";
+const indexURL = typeof window === "undefined" ? undefined : (process.env.NODE_ENV === "production" && env.PUBLIC_PYODIDE_INDEX_URL) || `/pyodide/v${version}/`;
 
 async function initPyodide() {
   const { loadPyodide } = await import("pyodide");
@@ -35,9 +36,12 @@ async function initPy() {
 
   py.registerJsModule("openai", { OpenAI: PatchedOpenAI, version, __all__: [] });
 
-  await py.runPythonAsync(initCode);
-
-  toast.dismiss(info);
+  try {
+    await py.runPythonAsync(initCode);
+  }
+  finally {
+    toast.dismiss(info);
+  }
 
   pyodideReady.set(true);
 
@@ -46,7 +50,8 @@ async function initPy() {
 
 export const getPy = cacheSingleton(withToast(initPy, { loading: "preparing pyodide runtime", success: `successfully initialized pyodide runtime` }));
 
-export async function initConsole() {
+export async function initConsole(signal?: AbortSignal) {
   const [py, { default: initConsoleCode }] = await Promise.all([getPy(), import("./console.py?raw")]);
-  await py.runPythonAsync(initConsoleCode);
+  if (!signal?.aborted)
+    await py.runPythonAsync(initConsoleCode);
 }

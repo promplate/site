@@ -5,7 +5,7 @@
   import type { PyProxy } from "pyodide/ffi";
   import type { ClipboardEventHandler, KeyboardEventHandler } from "svelte/elements";
 
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { Err, In, Out, Repr } from "$lib/components/console";
   import HeadlessConsole from "$lib/components/console/HeadlessConsole.svelte";
   import ConsolePrompt from "$lib/components/ConsolePrompt.svelte";
@@ -18,7 +18,7 @@
 
   export let form: ActionData;
 
-  const { sources } = (form ?? $page.state) as { sources?: Source[] };
+  const { sources } = (form ?? page.state) as { sources?: Source[] };
 
   let log: Item[] = [];
 
@@ -115,6 +115,10 @@
         break;
       }
 
+      case "Escape":
+        inputRef.blur();
+        break;
+
       case "Tab": {
         event.preventDefault();
         if (!input.trim()) {
@@ -198,7 +202,7 @@
       <div class="group flex flex-row" class:animate-pulse={loading || !ready}>
         <ConsolePrompt prompt={status === "incomplete" ? "..." : ">>>"} />
         <!-- svelte-ignore a11y-autofocus -->
-        <input autofocus bind:this={inputRef} class="w-full bg-transparent outline-none" bind:value={input} type="text" on:keydown={onKeyDown} on:paste={onPaste} />
+        <input aria-label="Python console" autofocus bind:this={inputRef} class="w-full bg-transparent outline-none" bind:value={input} type="text" on:keydown={onKeyDown} on:paste={onPaste} />
       </div>
     </HeadlessConsole>
   </div>

@@ -2,16 +2,17 @@
   import "@unocss/reset/tailwind-compat.css";
   import "uno.css";
 
-  import { dev } from "$app/environment";
-  import { page } from "$app/stores";
-  import * as env from "$env/static/public";
+  import { dev } from "$app/env";
+  import * as env from "$app/env/public";
+  import { page } from "$app/state";
   import { Toaster } from "svelte-sonner";
 
   const headScripts = atob(env.PUBLIC_HEAD_SCRIPTS ?? "");
 
-  const ogTitle = "Promplate 中文文档";
-  const ogImage = `${$page.url.origin}/og${$page.url.pathname}`;
-  const ogDescription = "提示工程框架 Promplate 的官方中文文档";
+  const { children } = $props();
+  const ogTitle = $derived(page.data.meta?.title ?? "Promplate 中文文档");
+  const ogImage = $derived(`${page.url.origin}/og${page.url.pathname}`);
+  const ogDescription = $derived(page.data.meta?.description ?? "提示工程框架 Promplate 的官方中文文档");
 </script>
 
 <svelte:head>
@@ -28,14 +29,14 @@
   <meta property="og:image" content={ogImage} />
   <meta property="twitter:image" content={ogImage} />
 
-  <meta property="description" content={ogDescription} />
+  <meta name="description" content={ogDescription} />
   <meta property="og:description" content={ogDescription} />
   <meta property="twitter:description" content={ogDescription} />
 </svelte:head>
 
 <Toaster theme="dark" />
 
-<slot />
+{@render children()}
 
 <style>
   :global(html) {
